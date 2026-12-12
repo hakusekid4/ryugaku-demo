@@ -27,9 +27,9 @@ description: そのセッションの「毎日のページ」(HTML)を作り、�
 3. **HTML にする**: 入力をスクラッチパッド(使い捨ての作業場所)に JSON で書き、道具を通す。
    **`source` に `git rev-parse --short HEAD`、`session` に自分のセッション ID を入れる**(AUT-A286)。引き継ぎの日は同じリンクを 2 つのセッションが書き換えるので、どの版から書いたページかが分かるようにしておく
    ```
-   python .claude/tools/daily_page.py <入力.json> -o <スクラッチパッド>/daily-page.html
+   python .claude/tools/daily_page.py <入力.json> --full -o <スクラッチパッド>/daily-page.html
    ```
-   (ai-config では `scripts/daily_page.py`。入力の形は `--example` / `--example-md` で見られる。題が空なら道具が止まる)
+   (`--full` で doctype と `claude:search` を付けた完全な文書になる。いまの artifact は doctype の無い文書を断り、`claude:search` を求める(AUT-A319)。`search` 欄で説明文を変えられる。ai-config では `scripts/daily_page.py`。入力の形は `--example` / `--example-md` で見られる。題が空なら道具が止まる)
 4. **同じリンクで出す**: `Artifact` で publish する。決まりの形(題・色の変数・暗い表示・スマホ幅)は道具の出力が満たしている。ほかに Artifact の道具が求める手順があれば従う
    - このセッションのリンクは、このリポジトリの `.claude/daily-pages.json`(`{"<session_id>": "<リンク>"}`)に控える
    - **控えを見る前に `git fetch origin main` してから `origin/main` の内容を見る。**手元の clone が古いと、前任が直前に引き継いだ控え(前任のセッション ID → 自分のセッション ID への付け替え)を見落として新規作成してしまう(2026-11-08、keiba-rl-sim の 7 代目で発生)
