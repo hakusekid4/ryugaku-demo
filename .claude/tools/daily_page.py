@@ -4,7 +4,7 @@
 目的はセッションの題、実行内容はこのページで示す(2026-10-05 本人決定、grill #2〜#5)。
 頭に「目的(題)」と「紐づく定期起動」、本体は 今日やったこと / 数字 / 次にやること /
 本人に要ること の 4 欄。空の欄は「無し」と出す。出力は Artifact の決まりに合わせ、doctype・html・head・body を
-含まない(公開時に外枠が付く)。<title> と <style> を先頭に置き、色は明暗両方の変数で持つ。**標準ライブラリだけで動く**(全リポジトリへ配る)。
+含まない(公開時に外枠が付く)。`--full` を付けると doctype・head・`claude:search` まで付けた完全な文書にする(いまの artifact はこちらを求める。AUT-A319)。<title> と <style> を先頭に置き、色は明暗両方の変数で持つ。**標準ライブラリだけで動く**(全リポジトリへ配る)。
 
     python .claude/tools/daily_page.py page.json -o page.html   # JSON から
     python .claude/tools/daily_page.py page.md -o page.html     # Markdown から
@@ -176,12 +176,27 @@ def load(path: Path) -> dict:
     return parse_markdown(text)
 
 
+def wrap_full(body: str, data: dict) -> str:
+    """artifact の現行の決まり(2026-12、doctype 必須・<title> の直後に claude:search)に合わせて外枠を付ける。
+    AUT-A319: 毎回手で doctype と meta を足し直していた(slot-ledger-app、2026-12-10〜12)。"""
+    esc = html.escape
+    title = str(data.get("title") or "").strip()
+    search = str(data.get("search") or "").strip() or (
+        f"「{title}」の毎日のページ。今日やったこと、数字、次にやること、本人に要ることの 4 つの欄が並ぶ作業日誌・日報。")
+    head = ('<!DOCTYPE html>\n<html lang="ja"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">\n')
+    t_end = body.index("</title>") + len("</title>")
+    return head + body[:t_end] + f'\n<meta name="claude:search" content="{esc(search[:590])}">' + body[t_end:]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("input", nargs="?", help="JSON か Markdown のファイル")
     ap.add_argument("-o", "--out", help="書き出す HTML のパス(省略で標準出力)")
     ap.add_argument("--example", action="store_true", help="手本の HTML を出す")
     ap.add_argument("--example-md", action="store_true", help="入力の Markdown の手本を出す")
+    ap.add_argument("--full", action="store_true",
+                    help="doctype・head・claude:search を付けた完全な文書にする(publish_files で出すとき)")
     a = ap.parse_args(argv)
     if a.example_md:
         sys.stdout.write(EXAMPLE_MD)
@@ -194,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("入力のファイルか --example を渡す")
     try:
         out = render(data)
+        if a.full:
+            out = wrap_full(out, data)
     except ValueError as e:
         print(f"daily_page: {e}", file=sys.stderr)
         return 1
