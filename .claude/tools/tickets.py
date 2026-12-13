@@ -243,6 +243,28 @@ def close(path: Path, when: str, note: str, *, tick: bool = True) -> None:
     _append_record(path, f"- 閉じた: {when}。{note}")
 
 
+HUMAN_LINE = re.compile(r"^(\s*)- \[ \] 本人確認[::]\s*(.*)$", re.M)
+
+
+def close_human_pending(path: Path, when: str, note: str, where: str) -> bool:
+    """機械の完了条件には印を付け、「- [ ] 本人確認:」の行だけ「- 本人確認(まだ):」に書き直して閉じる。
+
+    `--no-tick` で閉じたあと、通った条件の印と本人確認の行を手で直していた
+    (2026-12-13、slot-ledger の 07・09・10・11 で 4 回。AUT-A320)。
+    where は本人の作業を積んだ台帳の場所(例: 台帳 A-054)。本人確認の行が無ければ何もせず False。
+    """
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r"^## 完了条件\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not m or not HUMAN_LINE.search(m.group(1)):
+        return False
+    tail = f"({where})" if where else ""
+    body = HUMAN_LINE.sub(lambda h: f"{h.group(1)}- 本人確認(まだ): {h.group(2)}{tail}", m.group(1))
+    body = re.sub(r"^(\s*)- \[ \]", r"\1- [x]", body, flags=re.M)
+    path.write_text(text[: m.start(1)] + body + text[m.end(1) :], encoding="utf-8")
+    close(path, when, note, tick=False)
+    return True
+
+
 def stop(path: Path, when: str, note: str) -> None:
     """止める。状態を ready-for-human にし、`- 止めた:` を足す(/run-ticket の「止まってよいとき」)。
 
@@ -296,6 +318,10 @@ def main(argv: list[str] | None = None) -> int:
         "--no-tick", action="store_true",
         help="close のとき、完了条件の印を付けない(本人確認が残っているときなど)",
     )
+    ap.add_argument(
+        "--human-pending", default=None, metavar="台帳の場所",
+        help="close のとき、機械の条件に印を付け「本人確認:」の行だけ「本人確認(まだ)」に直す。値は台帳の場所(例: 台帳 A-054)",
+    )
     a = ap.parse_args(argv)
     if a.cmd == "stop":
         if not a.note:
@@ -317,7 +343,12 @@ def main(argv: list[str] | None = None) -> int:
             if not a.note:
                 print("--note に結果の 1 行を渡す", file=sys.stderr)
                 return 2
-            close(p, when, a.note, tick=not a.no_tick)
+            if a.human_pending is not None:
+                if not close_human_pending(p, when, a.note, a.human_pending):
+                    print("完了条件に「- [ ] 本人確認:」の行が無い。--human-pending は外す", file=sys.stderr)
+                    return 2
+            else:
+                close(p, when, a.note, tick=not a.no_tick)
             print(f"閉じた: {p}({when})")
             print(f"一覧の表を直した: {update_readme(p.parent)} 行")
         return 0
